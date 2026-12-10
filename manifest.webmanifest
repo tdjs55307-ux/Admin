@@ -1,0 +1,37 @@
+{
+  "name": "إدارة الاتحاد",
+  "short_name": "إدارة الاتحاد",
+  "description": "لوحة إدارة اتحاد نقابات العاملين في النقل والسياحة",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html#dashboard",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#f4f6f8",
+  "theme_color": "#dcb85a",
+  "icons": [
+    {
+      "src": "images/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "images/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "images/الاتحاد.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "لوحة إدارة الاتحاد"
+    }
+  ]
+}
