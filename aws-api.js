@@ -49,9 +49,13 @@
   function isAdminContext() {
     var pathSegments = window.location.pathname.split('/').filter(Boolean);
     var isAdminPath = pathSegments.some(function (segment) {
-      return segment === 'admin-panel' || segment === 'admin';
+      var normalized = String(segment).toLowerCase();
+      return normalized === 'admin-panel' || normalized === 'admin';
     });
-    return isAdminPath || new URLSearchParams(window.location.search).get('admin') === '1';
+    var isNamedAdminHost = window.location.hostname === 'tdjs55307-ux.github.io'
+      && window.location.pathname.toLowerCase().indexOf('/admin') === 0;
+    return isAdminPath || isNamedAdminHost
+      || new URLSearchParams(window.location.search).get('admin') === '1';
   }
 
   function request(method, path, body, extraHeaders) {
