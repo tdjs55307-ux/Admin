@@ -12,12 +12,7 @@
   <script>
     (function () {
       var pathSegments = location.pathname.split('/');
-      var isAdminPath = pathSegments.some(function (segment) {
-        return segment.toLowerCase() === 'admin' || segment.toLowerCase() === 'admin-panel';
-      });
-      var isNamedAdminHost = location.hostname === 'tdjs55307-ux.github.io'
-        && location.pathname.toLowerCase().indexOf('/admin') === 0;
-      if (!isAdminPath && !isNamedAdminHost) return;
+      if (pathSegments.indexOf('admin') === -1 && pathSegments.indexOf('admin-panel') === -1) return;
       var adminParams = new URLSearchParams(location.search);
       if (adminParams.get('admin') === '1') return;
       adminParams.set('admin', '1');
@@ -79,7 +74,6 @@
     .admin-auth-card > p { margin: 0 0 16px; color: var(--muted); }
     .admin-auth-actions { display: grid; grid-template-columns: 1fr; gap: 10px; }
     .admin-auth-status { min-height: 1.5em; margin: 0; }
-    #admin-auth-pin { direction: ltr; text-align: center; font-size: 22px; font-weight: 800; letter-spacing: 9px; ime-mode: disabled; }
     body.admin-locked { overflow: hidden; }
     body.admin-locked .appbar,
     body.admin-locked .content,
@@ -332,7 +326,7 @@
       <p>أدخل الرمز للتحقق على خادم AWS. تنتهي الجلسة بعد 30 دقيقة.</p>
       <form class="form-grid" id="admin-auth-form">
         <label for="admin-auth-pin">الرمز السري
-          <input id="admin-auth-pin" name="pin" type="text" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="6" pattern="[0-9]{6}" aria-label="الرمز السري من 6 أرقام" required>
+          <input id="admin-auth-pin" name="pin" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
         </label>
         <div class="admin-auth-actions">
           <button class="primary" type="submit">دخول</button>
@@ -636,8 +630,8 @@
         baghdad: 'بغداد', basra: 'البصرة', nineveh: 'نينوى', erbil: 'أربيل',
         sulaymaniyah: 'السليمانية', duhok: 'دهوك', kirkuk: 'كركوك',
         saladin: 'صلاح الدين', diyala: 'ديالى', anbar: 'الأنبار',
-        babil: 'بابل', karbala: 'كربلاء المقدسة', najaf: 'النجف الأشرف',
-        qadisiyah: 'الديوانية', muthanna: 'المثنى', 'dhi-qar': 'ذي قار',
+        babil: 'بابل', karbala: 'كربلاء', najaf: 'النجف',
+        qadisiyah: 'القادسية', muthanna: 'المثنى', 'dhi-qar': 'ذي قار',
         maysan: 'ميسان', wasit: 'واسط', halabja: 'حلبجة'
       };
       var mediaUrls = { archive: [], achievements: [] };
@@ -694,7 +688,7 @@
       }
 
       // ثوابت الحاسبة المركزية — معرفة مبكراً قبل instantEntry لأن renderAll يُستدعى فور التحميل
-      var GOVERNORATES = ['بغداد','البصرة','نينوى','أربيل','السليمانية','دهوك','كركوك','صلاح الدين','ديالى','الأنبار','بابل','كربلاء المقدسة','النجف الأشرف','الديوانية','المثنى','ذي قار','ميسان','واسط','حلبجة'];
+      var GOVERNORATES = ['بغداد','البصرة','نينوى','أربيل','السليمانية','دهوك','كركوك','صلاح الدين','ديالى','الأنبار','بابل','كربلاء','النجف','القادسية','المثنى','ذي قار','ميسان','واسط','حلبجة'];
       var centralCalculatorRows = [];
       var centralCalculatorFilter = 'الكل';
 
@@ -704,18 +698,6 @@
       var adminAuthPin = document.getElementById('admin-auth-pin');
       var adminAuthStatus = document.getElementById('admin-auth-status');
       var adminAuthSubmit = adminAuthForm.querySelector('[type="submit"]');
-
-      adminAuthPin.addEventListener('input', function () {
-        var digits = this.value.replace(/[^\d]/g, '').slice(0, 6);
-        if (this.value !== digits) this.value = digits;
-        adminAuthStatus.textContent = '';
-      });
-      adminAuthPin.addEventListener('paste', function (event) {
-        event.preventDefault();
-        var text = (event.clipboardData || window.clipboardData).getData('text') || '';
-        this.value = text.replace(/[^\d]/g, '').slice(0, 6);
-        this.dispatchEvent(new Event('input', { bubbles: true }));
-      });
 
       function updateAdminAuthTrigger() {
         var signedIn = !!(window.UnionAPI && window.UnionAPI.isAdmin);
@@ -2058,8 +2040,24 @@
         var data = SiteContent.load();
         data.bannedNames = data.bannedNames.filter(function (item) { return item !== name; });
         data.bannedMemberUids = Array.isArray(data.bannedMemberUids) ? data.bannedMemberUids : [];
-        return SiteContent.save(data).then(function () {
-          renderAll();
+        var config = window.FIREBASE_CONFIG;
+        if (config && config.databaseURL) {
+          var url = config.databaseURL.replace(/\/$/, '') + '/members.json';
+          return fetch(url).then(function (res) { return res.json(); }).then(function (membersObj) {
+            Object.keys(membersObj || {}).forEach(function (key) {
+              var member = membersObj[key] || {};
+              var memberName = String(member.name || member.fullName || '').trim().replace(/\s+/g, ' ');
+              var parts = memberName.split(' ').filter(Boolean);
+              if (parts.length >= 2) memberName = parts[0] + ' ' + parts[parts.length - 1];
+              if (memberName === name) {
+                data.bannedMemberUids = data.bannedMemberUids.filter(function (uid) {
+                  return uid !== (member.uid || key);
+                });
+              }
+            });
+            return SiteContent.save(data);
+          }).then(function () {
+            renderAll();
           }).catch(function (error) {
             showStatus('ban-status', 'تعذر تحديث قائمة الحظر.', true);
             console.error('Could not update local bans.', error);
@@ -2071,13 +2069,118 @@
         }).catch(function (error) {
           showStatus('ban-status', 'تعذر تحديث قائمة الحظر.', true);
           console.error('Could not update local bans.', error);
+          throw error;
         });
       }
 
       function renderMembers(data) {
         var list = document.getElementById('members-list');
         list.textContent = '';
-        renderMembersFromChat(data, list);
+        function twoPartName(value) {
+          var parts = String(value || '').trim().replace(/\s+/g, ' ').split(' ').filter(Boolean);
+          return parts.length >= 2 ? parts[0] + ' ' + parts[parts.length - 1] : (parts[0] || '—');
+        }
+
+        // جلب الأعضاء من Firebase
+        var config = window.FIREBASE_CONFIG;
+        if (config && config.databaseURL) {
+          var session = typeof UnionAPI !== 'undefined' && UnionAPI.isAdmin
+            ? (function () {
+              try { return JSON.parse(localStorage.getItem('union-admin-session')); } catch (e) { return null; }
+            }()) : null;
+          var url = config.databaseURL.replace(/\/$/, '') + '/members.json';
+          if (session && session.token) url += '?auth=' + encodeURIComponent(session.token);
+          fetch(url)
+            .then(function (res) { return res.json(); })
+            .then(function (membersObj) {
+              list.textContent = '';
+              if (!membersObj || typeof membersObj !== 'object' || Object.keys(membersObj).length === 0) {
+                // fallback: أعضاء الدردشة فقط
+                renderMembersFromChat(data, list);
+                return;
+              }
+              var members = Object.keys(membersObj).map(function (key) {
+                var member = membersObj[key] || {};
+                member = Object.assign({}, member);
+                member.uid = member.uid || key;
+                return member;
+              }).sort(function (a, b) {
+                return (b.registeredAt || 0) - (a.registeredAt || 0);
+              });
+              var countLabel = document.createElement('p');
+              countLabel.className = 'panel-intro';
+              countLabel.textContent = 'إجمالي الأعضاء المسجلين: ' + members.length;
+              list.appendChild(countLabel);
+              members.forEach(function (member) {
+                var memberName = twoPartName(member.name || member.fullName);
+                member.name = memberName;
+                var bannedNames = (data.bannedNames || []).map(function (name) {
+                  return String(name).trim().replace(/\s+/g, ' ').toLowerCase();
+                });
+                var banned = bannedNames.indexOf(memberName.toLowerCase()) !== -1
+                  || (data.bannedMemberUids || []).indexOf(member.uid) !== -1;
+                var row = document.createElement('div');
+                row.className = 'item member-item';
+                var wrap = document.createElement('div');
+                wrap.className = 'member-row';
+                var av = document.createElement('span');
+                av.className = 'av';
+                av.style.background = colorFor(memberName);
+                av.textContent = Array.from(memberName)[0] || '?';
+                var info = document.createElement('div');
+                info.className = 'member-info';
+                var label = document.createElement('strong');
+                label.textContent = memberName;
+                info.appendChild(label);
+                var details = [];
+                if (member.phone) details.push('📞 ' + member.phone);
+                if (member.province) details.push('📍 ' + member.province);
+                if (member.profession) details.push(member.profession);
+                if (member.registeredAt) {
+                  details.push(new Date(member.registeredAt).toLocaleDateString('ar-IQ', { year: 'numeric', month: 'short', day: 'numeric' }));
+                }
+                if (details.length) {
+                  var meta = document.createElement('small');
+                  meta.className = 'member-meta';
+                  meta.textContent = details.join(' • ');
+                  info.appendChild(meta);
+                }
+                // زر إشعار خاص بهذا العضو
+                var notifBtn = document.createElement('button');
+                notifBtn.type = 'button';
+                notifBtn.className = 'secondary';
+                notifBtn.textContent = '🔔 إشعار';
+                notifBtn.title = 'إرسال إشعار لهذا العضو';
+                notifBtn.addEventListener('click', function () {
+                  sendMemberNotification(member);
+                });
+                var chatBtn = document.createElement('button');
+                chatBtn.type = 'button';
+                chatBtn.className = 'secondary';
+                chatBtn.textContent = 'مراسلة';
+                chatBtn.addEventListener('click', function () { openChat(member.name); });
+                var banBtn = document.createElement('button');
+                banBtn.type = 'button';
+                banBtn.className = 'danger-button';
+                banBtn.textContent = banned ? 'محظور' : 'حظر';
+                banBtn.disabled = banned;
+                banBtn.addEventListener('click', function () { addBan(memberName, member.uid); });
+                wrap.appendChild(av);
+                wrap.appendChild(info);
+                wrap.appendChild(notifBtn);
+                wrap.appendChild(chatBtn);
+                wrap.appendChild(banBtn);
+                row.appendChild(wrap);
+                list.appendChild(row);
+              });
+            })
+            .catch(function (error) {
+              console.error('Could not load members from Firebase.', error);
+              renderMembersFromChat(data, list);
+            });
+        } else {
+          renderMembersFromChat(data, list);
+        }
       }
 
       function renderMembersFromChat(data, list) {
@@ -2340,32 +2443,11 @@
 
       var chatFrame = document.getElementById('chat-frame');
       var adminPathSegments = window.location.pathname.split('/');
-
-      // تحديد مسار chat.html بدقة حسب كل بيئة
-      function resolveChatUrl() {
-        var hostname = window.location.hostname;
-        var pathname = window.location.pathname.toLowerCase();
-
-        // GitHub Pages: tdjs55307-ux.github.io/Admin/ → chat.html في الـ repo UTL أو نفس الـ repo
-        if (hostname === 'tdjs55307-ux.github.io') {
-          // chat.html في repo آخر اسمه UTL على نفس الحساب
-          return 'https://tdjs55307-ux.github.io/UTL/chat.html';
-        }
-        // GitHub Pages: omershihab4353-ctrl.github.io/admin/
-        if (hostname === 'omershihab4353-ctrl.github.io') {
-          return 'https://omershihab4353-ctrl.github.io/chat.html';
-        }
-        // مجلد admin-panel محلياً
-        if (pathname.indexOf('/admin-panel/') !== -1 || pathname.indexOf('/admin/') !== -1) {
-          return new URL('../chat.html', window.location.href).href;
-        }
-        // افتراضي: نفس المجلد
-        return new URL('chat.html', window.location.href).href;
-      }
-
-      var chatPagePath = resolveChatUrl();
-
+      var chatPagePath = adminPathSegments.indexOf('admin-panel') !== -1
+        ? new URL('../chat.html', window.location.href).href
+        : new URL('chat.html', window.location.href).href;
       function openChat(name) {
+        // نفتح وضع الخاصة دائماً، ونمرر الاسم كـ thread لتسليط الضوء عليه في الـ inbox
         var url = chatPagePath + '?admin=1&embed=1&mode=private' + (name ? '&thread=' + encodeURIComponent(name) : '');
         if (chatFrame.getAttribute('src') !== url) chatFrame.setAttribute('src', url);
         showPanel('chat', true);
@@ -2899,9 +2981,8 @@
         if (!adminAuthBackdrop.hidden) return; // النافذة مفتوحة بالفعل
         document.getElementById('global-status').hidden = false;
         showStatus('global-status', 'انتهت جلسة الإدارة. أعد تسجيل الدخول للمتابعة.', true);
-        document.body.classList.add('admin-locked');
         adminAuthBackdrop.hidden = false;
-        setTimeout(function () { adminAuthPin.focus(); }, 0);
+        adminAuthPin.focus();
       });
       if (window.UnionAPI && window.UnionAPI.isAdmin) {
         renderAll();
