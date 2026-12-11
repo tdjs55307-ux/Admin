@@ -1,4 +1,4 @@
-var CACHE_NAME = 'union-local-admin-v151';
+var CACHE_NAME = 'union-local-admin-v152';
 var APP_FILES = [
   './manifest.webmanifest',
   './site.webmanifest',
