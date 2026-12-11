@@ -8,6 +8,7 @@
   var ADMIN_SESSION_STORE = 'union-admin-session';
   var mediaUrlCache = {};
 
+  // هجرة الجلسة القديمة من sessionStorage إلى localStorage (تغيير مرة واحدة)
   (function migrateSession() {
     try {
       var old = sessionStorage.getItem(ADMIN_SESSION_STORE);
@@ -46,15 +47,11 @@
   }
 
   function isAdminContext() {
-    var pathSegments = window.location.pathname.split('/');
+    var pathSegments = window.location.pathname.split('/').filter(Boolean);
     var isAdminPath = pathSegments.some(function (segment) {
-      var normalized = String(segment).toLowerCase();
-      return normalized === 'admin-panel' || normalized === 'admin';
+      return segment === 'admin-panel' || segment === 'admin';
     });
-    var isNamedAdminHost = window.location.hostname === 'tdjs55307-ux.github.io'
-      && window.location.pathname.toLowerCase().indexOf('/admin') === 0;
-    return isAdminPath || isNamedAdminHost
-      || new URLSearchParams(window.location.search).get('admin') === '1';
+    return isAdminPath || new URLSearchParams(window.location.search).get('admin') === '1';
   }
 
   function request(method, path, body, extraHeaders) {
@@ -71,6 +68,10 @@
         if (!res.ok) {
           var error = new Error(data.error || ('HTTP ' + res.status));
           error.status = res.status;
+          // إذا انتهت جلسة الإدارة، افتح نافذة إعادة تسجيل الدخول تلقائياً
+          if ((res.status === 401 || res.status === 403) && isAdminContext()) {
+            window.dispatchEvent(new CustomEvent('union-admin-session-expired'));
+          }
           throw error;
         }
         return data;
@@ -216,13 +217,12 @@
     // --- الوسائط (S3 عبر روابط موقّعة) ---
     uploadMedia: function (blob, kind) {
       if (!blob || !blob.type) return Promise.reject(new Error('ملف غير صالح.'));
-      var contentType = blob.type.split(';')[0].trim().toLowerCase();
-      if (!contentType) return Promise.reject(new Error('نوع الملف غير صالح.'));
-      return request('POST', '/media/presign', { contentType: contentType, kind: kind || 'media' })
+      return request('POST', '/media/presign', { contentType: blob.type, kind: kind || 'media' })
         .then(function (data) {
+          // لا تُضف Content-Type يدوياً: presigned URL من S3 توقّع الهيدرات مسبقاً،
+          // وأي هيدر إضافي يُحوّل الطلب إلى preflight ويخفق التوقيع.
           return fetch(data.uploadUrl, {
             method: 'PUT',
-            headers: { 'Content-Type': contentType },
             body: blob
           }).then(function (res) {
             if (!res.ok) throw new Error('فشل رفع الملف (' + res.status + ').');

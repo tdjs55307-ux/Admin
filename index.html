@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
@@ -12,7 +12,12 @@
   <script>
     (function () {
       var pathSegments = location.pathname.split('/');
-      if (pathSegments.indexOf('admin') === -1 && pathSegments.indexOf('admin-panel') === -1) return;
+      var isAdminPath = pathSegments.some(function (segment) {
+        return segment.toLowerCase() === 'admin' || segment.toLowerCase() === 'admin-panel';
+      });
+      var isNamedAdminHost = location.hostname === 'tdjs55307-ux.github.io'
+        && location.pathname.toLowerCase().indexOf('/admin') === 0;
+      if (!isAdminPath && !isNamedAdminHost) return;
       var adminParams = new URLSearchParams(location.search);
       if (adminParams.get('admin') === '1') return;
       adminParams.set('admin', '1');
@@ -74,6 +79,7 @@
     .admin-auth-card > p { margin: 0 0 16px; color: var(--muted); }
     .admin-auth-actions { display: grid; grid-template-columns: 1fr; gap: 10px; }
     .admin-auth-status { min-height: 1.5em; margin: 0; }
+    #admin-auth-pin { direction: ltr; text-align: center; font-size: 22px; font-weight: 800; letter-spacing: 9px; ime-mode: disabled; }
     body.admin-locked { overflow: hidden; }
     body.admin-locked .appbar,
     body.admin-locked .content,
@@ -326,7 +332,7 @@
       <p>أدخل الرمز للتحقق على خادم AWS. تنتهي الجلسة بعد 30 دقيقة.</p>
       <form class="form-grid" id="admin-auth-form">
         <label for="admin-auth-pin">الرمز السري
-          <input id="admin-auth-pin" name="pin" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+          <input id="admin-auth-pin" name="pin" type="text" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="6" pattern="[0-9]{6}" aria-label="الرمز السري من 6 أرقام" required>
         </label>
         <div class="admin-auth-actions">
           <button class="primary" type="submit">دخول</button>
@@ -630,8 +636,8 @@
         baghdad: 'بغداد', basra: 'البصرة', nineveh: 'نينوى', erbil: 'أربيل',
         sulaymaniyah: 'السليمانية', duhok: 'دهوك', kirkuk: 'كركوك',
         saladin: 'صلاح الدين', diyala: 'ديالى', anbar: 'الأنبار',
-        babil: 'بابل', karbala: 'كربلاء', najaf: 'النجف',
-        qadisiyah: 'القادسية', muthanna: 'المثنى', 'dhi-qar': 'ذي قار',
+        babil: 'بابل', karbala: 'كربلاء المقدسة', najaf: 'النجف الأشرف',
+        qadisiyah: 'الديوانية', muthanna: 'المثنى', 'dhi-qar': 'ذي قار',
         maysan: 'ميسان', wasit: 'واسط', halabja: 'حلبجة'
       };
       var mediaUrls = { archive: [], achievements: [] };
@@ -688,7 +694,7 @@
       }
 
       // ثوابت الحاسبة المركزية — معرفة مبكراً قبل instantEntry لأن renderAll يُستدعى فور التحميل
-      var GOVERNORATES = ['بغداد','البصرة','نينوى','أربيل','السليمانية','دهوك','كركوك','صلاح الدين','ديالى','الأنبار','بابل','كربلاء','النجف','القادسية','المثنى','ذي قار','ميسان','واسط','حلبجة'];
+      var GOVERNORATES = ['بغداد','البصرة','نينوى','أربيل','السليمانية','دهوك','كركوك','صلاح الدين','ديالى','الأنبار','بابل','كربلاء المقدسة','النجف الأشرف','الديوانية','المثنى','ذي قار','ميسان','واسط','حلبجة'];
       var centralCalculatorRows = [];
       var centralCalculatorFilter = 'الكل';
 
@@ -698,6 +704,18 @@
       var adminAuthPin = document.getElementById('admin-auth-pin');
       var adminAuthStatus = document.getElementById('admin-auth-status');
       var adminAuthSubmit = adminAuthForm.querySelector('[type="submit"]');
+
+      adminAuthPin.addEventListener('input', function () {
+        var digits = this.value.replace(/[^\d]/g, '').slice(0, 6);
+        if (this.value !== digits) this.value = digits;
+        adminAuthStatus.textContent = '';
+      });
+      adminAuthPin.addEventListener('paste', function (event) {
+        event.preventDefault();
+        var text = (event.clipboardData || window.clipboardData).getData('text') || '';
+        this.value = text.replace(/[^\d]/g, '').slice(0, 6);
+        this.dispatchEvent(new Event('input', { bubbles: true }));
+      });
 
       function updateAdminAuthTrigger() {
         var signedIn = !!(window.UnionAPI && window.UnionAPI.isAdmin);
@@ -2445,6 +2463,8 @@
       var adminPathSegments = window.location.pathname.split('/');
       var chatPagePath = adminPathSegments.indexOf('admin-panel') !== -1
         ? new URL('../chat.html', window.location.href).href
+        : window.location.hostname === 'tdjs55307-ux.github.io'
+          ? new URL('../chat.html', window.location.href).href
         : new URL('chat.html', window.location.href).href;
       function openChat(name) {
         // نفتح وضع الخاصة دائماً، ونمرر الاسم كـ thread لتسليط الضوء عليه في الـ inbox
@@ -2981,8 +3001,9 @@
         if (!adminAuthBackdrop.hidden) return; // النافذة مفتوحة بالفعل
         document.getElementById('global-status').hidden = false;
         showStatus('global-status', 'انتهت جلسة الإدارة. أعد تسجيل الدخول للمتابعة.', true);
+        document.body.classList.add('admin-locked');
         adminAuthBackdrop.hidden = false;
-        adminAuthPin.focus();
+        setTimeout(function () { adminAuthPin.focus(); }, 0);
       });
       if (window.UnionAPI && window.UnionAPI.isAdmin) {
         renderAll();
